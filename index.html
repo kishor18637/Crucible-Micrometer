@@ -169,7 +169,8 @@
     let state = null;
     let lastTime = 0;
 
-    function newShift() {
+    function newShift(stageNum) {
+      const keepStage = typeof stageNum === 'number' ? stageNum : (state ? state.stage : 1);
       state = {
         quota: 0,
         quotaTarget: 10,
@@ -187,7 +188,7 @@
         steamAlpha: 0,
         playerZone: 'bridge', // 'bridge' | 'marble'
         playerX: 255,
-        stage: 1, // 1 = Guided Starter, 2 = Advanced Multi-Bridge
+        stage: keepStage, // 1 = Guided Starter, 2 = Advanced Multi-Bridge
         bridgeOffset: 10, // vertical px offset; 0 = flush with marble path
         upperBridgeOffset: -12,
         paused: false,
@@ -386,7 +387,14 @@
         else lockMeasurement();
       }
       if (e.code === 'KeyB') brushSlag();
-      if (e.code === 'KeyR') reZero();
+      if (e.code === 'KeyR') {
+        if (e.shiftKey) newShift(state.stage);
+        else reZero();
+      }
+      if (e.code === 'F2') {
+        e.preventDefault();
+        newShift(state.stage);
+      }
       if (e.code === 'KeyP') {
         if (state.status === 'playing') state.paused = !state.paused;
       }
