@@ -392,6 +392,51 @@
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
+    // Mouse wheel rotates the screw thimble & adjusts the active control node
+    canvas.addEventListener('wheel', (e) => {
+      if (state.status !== 'playing' || state.paused) return;
+      e.preventDefault();
+      const fine = e.shiftKey;
+      const dir = e.deltaY < 0 ? 1 : -1;
+      state.spindle = Math.max(7.6, Math.min(11.6, state.spindle + dir * (fine ? 0.01 : 0.05)));
+      const node = state.nodes[state.activeNode];
+      if (node) {
+        node.value = Math.max(0, Math.min(1, node.value + dir * (fine ? 0.015 : 0.05)));
+        node.calibrated = Math.abs(node.value - node.target) <= 0.08;
+      }
+    }, { passive: false });
+
+    // Click interactive foundry controls directly on the canvas
+    canvas.addEventListener('click', (e) => {
+      if (state.status !== 'playing' || state.paused) return;
+      const rect = canvas.getBoundingClientRect();
+      const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+      const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+
+      // Slag brush lever
+      if (Math.hypot(mx - 204, my - 365) < 28) {
+        brushSlag();
+        return;
+      }
+      // Re-Zero gauge pedestal
+      if (Math.hypot(mx - 802, my - 360) < 30) {
+        reZero();
+        return;
+      }
+      // Analog dial gauge cycles active node
+      if (Math.hypot(mx - 805, my - 205) < 42) {
+        state.activeNode = (state.activeNode + 1) % state.nodes.length;
+        return;
+      }
+      // Click directly on a control node to select it
+      state.nodes.forEach((n, idx) => {
+        const ny = n.x < 610 ? 386 + state.bridgeOffset : 382;
+        if (Math.abs(mx - n.x) < 22 && Math.abs(my - (ny - 13)) < 26) {
+          state.activeNode = idx;
+        }
+      });
+    });
+
     document.getElementById('btnBrush').addEventListener('click', brushSlag);
     document.getElementById('btnZero').addEventListener('click', reZero);
     document.getElementById('btnLock').addEventListener('click', lockMeasurement);
