@@ -644,12 +644,76 @@
         ctx.fillText('SLAG DETECTED [B]', centerX, partY - 72);
       }
 
-      // Movable Spindle (right)
+      // Movable Spindle & Rotating Screw Thimble (right)
       const spindleX = centerX + halfSpindlePx;
       ctx.fillStyle = '#d6d3d1';
       ctx.fillRect(spindleX, partY - 26, 48, 52);
       ctx.fillStyle = '#a8a29e';
       ctx.fillRect(spindleX + 48, partY - 40, 88, 80);
+
+      // Rotating thimble sleeve markings (driven by spindle turn angle)
+      const thimblePhase = (state.spindle * 18) % 1;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(spindleX + 48, partY - 38, 88, 76);
+      ctx.clip();
+      ctx.strokeStyle = '#292524';
+      ctx.lineWidth = 2;
+      for (let i = -2; i <= 8; i++) {
+        const ly = partY - 40 + ((i + thimblePhase) * 12);
+        ctx.beginPath();
+        ctx.moveTo(spindleX + 48, ly);
+        ctx.lineTo(spindleX + 76, ly);
+        ctx.stroke();
+      }
+      // Knurled grip band
+      ctx.strokeStyle = '#57534e';
+      ctx.lineWidth = 1.5;
+      for (let kx = spindleX + 86; kx < spindleX + 132; kx += 7) {
+        ctx.beginPath();
+        ctx.moveTo(kx, partY - 38);
+        ctx.lineTo(kx, partY + 38);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Analog Dial Control Gauge (right of inspection bay)
+      const dialX = 805;
+      const dialY = 205;
+      const dialR = 36;
+      ctx.fillStyle = '#1c1917';
+      ctx.beginPath();
+      ctx.arc(dialX, dialY, dialR + 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      // Tick marks
+      for (let t = 0; t < 12; t++) {
+        const ang = (t / 12) * Math.PI * 2 - Math.PI / 2;
+        ctx.strokeStyle = t % 3 === 0 ? '#f59e0b' : '#78716c';
+        ctx.lineWidth = t % 3 === 0 ? 2 : 1;
+        ctx.beginPath();
+        ctx.moveTo(dialX + Math.cos(ang) * (dialR - 8), dialY + Math.sin(ang) * (dialR - 8));
+        ctx.lineTo(dialX + Math.cos(ang) * (dialR - 2), dialY + Math.sin(ang) * (dialR - 2));
+        ctx.stroke();
+      }
+      // Dial needle driven by spindle measurement
+      const dialAngle = (state.spindle - 8.0) * Math.PI * 1.4 - Math.PI / 2;
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(dialX, dialY);
+      ctx.lineTo(dialX + Math.cos(dialAngle) * (dialR - 7), dialY + Math.sin(dialAngle) * (dialR - 7));
+      ctx.stroke();
+      ctx.fillStyle = '#f3e9df';
+      ctx.beginPath();
+      ctx.arc(dialX, dialY, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#a8a29e';
+      ctx.font = 'bold 10px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('DIAL', dialX, dialY + dialR + 16);
 
       // Top Readout Bar (Vernier / Spec)
       ctx.fillStyle = 'rgba(20, 16, 14, 0.88)';
