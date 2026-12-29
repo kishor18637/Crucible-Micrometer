@@ -183,9 +183,9 @@
         part: null,
         sparks: [],
         marbles: [
-          { x: 640, r: 8, vx: 52, color: '#38bdf8' },
-          { x: 740, r: 7, vx: -40, color: '#e7e5e4' },
-          { x: 830, r: 9, vx: 32, color: '#facc15' },
+          { x: 640, y: 374, r: 8, vx: 52, vy: 0, rot: 0, color: '#38bdf8' },
+          { x: 740, y: 375, r: 7, vx: -40, vy: 0, rot: 0, color: '#e7e5e4' },
+          { x: 830, y: 373, r: 9, vx: 32, vy: 0, rot: 0, color: '#facc15' },
         ],
         embers: Array.from({ length: 24 }, () => ({
           x: Math.random() * canvas.width,
@@ -376,16 +376,38 @@
       state.bridgeOffset = Math.max(-28, Math.min(28, state.bridgeOffset));
       const bridgeAligned = Math.abs(state.bridgeOffset) <= 6;
 
-      // Rolling calibration marbles: cross narrow bridge when aligned, bounce at seam otherwise
+      // Rolling calibration marbles with gravity, surface collision & rotation
+      const bridgeY = 386 + state.bridgeOffset;
+      const gravity = 560;
       for (const m of state.marbles) {
         m.x += m.vx * dt;
-        const leftLimit = bridgeAligned ? 210 : 626;
+        m.rot += (m.vx / m.r) * dt;
+
+        // Horizontal seam collision when bridge is misaligned
+        if (!bridgeAligned && m.x - m.r < 614 && m.x > 600) {
+          m.x = 614 + m.r;
+          m.vx = Math.abs(m.vx);
+        }
+        const leftLimit = bridgeAligned ? 210 : 614;
         if (m.x < leftLimit + m.r) {
           m.x = leftLimit + m.r;
           m.vx = Math.abs(m.vx);
         } else if (m.x > canvas.width - 14 - m.r) {
           m.x = canvas.width - 14 - m.r;
           m.vx = -Math.abs(m.vx);
+        }
+
+        // Vertical gravity & collision with bridge or marble path surface
+        m.vy += gravity * dt;
+        m.y += m.vy * dt;
+        const surfaceY = m.x < 610 ? bridgeY : 382;
+        if (m.y + m.r >= surfaceY) {
+          m.y = surfaceY - m.r;
+          if (Math.abs(m.vy) > 35) {
+            m.vy = -m.vy * 0.42; // damped bounce
+          } else {
+            m.vy = 0;
+          }
         }
       }
 
@@ -579,17 +601,26 @@
       ctx.fillStyle = Math.abs(state.drift) > 0.02 ? '#ef4444' : '#38bdf8';
       ctx.fillRect(794, 336, 16, 10);
 
-      // Rolling Calibration Marbles (follow bridge height when crossing)
+      // Rolling Calibration Marbles (physics y + rolling stripe)
       for (const m of state.marbles) {
-        const my = m.x < 610 ? bridgeY : 382;
+        ctx.save();
+        ctx.translate(m.x, m.y);
         ctx.fillStyle = m.color;
         ctx.beginPath();
-        ctx.arc(m.x, my - m.r, m.r, 0, Math.PI * 2);
+        ctx.arc(0, 0, m.r, 0, Math.PI * 2);
         ctx.fill();
+        ctx.rotate(m.rot);
+        ctx.strokeStyle = 'rgba(28, 25, 23, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-m.r * 0.7, 0);
+        ctx.lineTo(m.r * 0.7, 0);
+        ctx.stroke();
         ctx.fillStyle = 'rgba(255,255,255,0.65)';
         ctx.beginPath();
-        ctx.arc(m.x - m.r * 0.3, my - m.r - m.r * 0.3, m.r * 0.3, 0, Math.PI * 2);
+        ctx.arc(-m.r * 0.25, -m.r * 0.3, m.r * 0.28, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
       }
 
       // Player Character (Foundry Inspector)
