@@ -178,6 +178,7 @@
         steamAlpha: 0,
         playerZone: 'bridge', // 'bridge' | 'marble'
         playerX: 255,
+        bridgeOffset: 10, // vertical px offset; 0 = flush with marble path
         paused: false,
         part: null,
         sparks: [],
@@ -368,11 +369,19 @@
       const targetX = state.playerZone === 'marble' ? 700 : 255;
       state.playerX += (targetX - state.playerX) * Math.min(1, dt * 6);
 
-      // Rolling calibration marbles along the marble path
+      // Adjust narrow bridge height with W/S or Up/Down arrows
+      const bridgeSpeed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 18 : 68;
+      if (keys['KeyW'] || keys['ArrowUp']) state.bridgeOffset -= bridgeSpeed * dt;
+      if (keys['KeyS'] || keys['ArrowDown']) state.bridgeOffset += bridgeSpeed * dt;
+      state.bridgeOffset = Math.max(-28, Math.min(28, state.bridgeOffset));
+      const bridgeAligned = Math.abs(state.bridgeOffset) <= 6;
+
+      // Rolling calibration marbles: cross narrow bridge when aligned, bounce at seam otherwise
       for (const m of state.marbles) {
         m.x += m.vx * dt;
-        if (m.x < 626 + m.r) {
-          m.x = 626 + m.r;
+        const leftLimit = bridgeAligned ? 210 : 626;
+        if (m.x < leftLimit + m.r) {
+          m.x = leftLimit + m.r;
           m.vx = Math.abs(m.vx);
         } else if (m.x > canvas.width - 14 - m.r) {
           m.x = canvas.width - 14 - m.r;
@@ -516,15 +525,20 @@
       ctx.fillStyle = '#57534e';
       ctx.fillRect(606, h - 42, 8, 42);
 
-      // Narrow iron bridge (left to center)
+      // Narrow iron bridge (left to center, vertically adjustable via W/S)
+      const bridgeY = 386 + state.bridgeOffset;
+      const bridgeAligned = Math.abs(state.bridgeOffset) <= 6;
       ctx.fillStyle = '#37302c';
-      ctx.fillRect(0, 386, 610, 14);
-      ctx.fillStyle = '#574c45';
+      ctx.fillRect(0, bridgeY, 610, 14);
+      ctx.fillStyle = bridgeAligned ? '#22c55e' : '#574c45';
       for (let x = 8; x < 600; x += 28) {
-        ctx.fillRect(x, 388, 16, 4); // grating slats
+        ctx.fillRect(x, bridgeY + 2, 16, 4); // grating slats
       }
       ctx.fillStyle = '#1f1a17';
-      ctx.fillRect(0, 398, 610, 4);
+      ctx.fillRect(0, bridgeY + 12, 610, 4);
+      // Alignment seam lamp
+      ctx.fillStyle = bridgeAligned ? '#22c55e' : '#ef4444';
+      ctx.fillRect(604, 378, 6, 12);
 
       // Marble metrology path (right side, cool zero-drift wing)
       const marbleGrad = ctx.createLinearGradient(610, 378, 610, 426);
@@ -565,15 +579,16 @@
       ctx.fillStyle = Math.abs(state.drift) > 0.02 ? '#ef4444' : '#38bdf8';
       ctx.fillRect(794, 336, 16, 10);
 
-      // Rolling Calibration Marbles (on marble path)
+      // Rolling Calibration Marbles (follow bridge height when crossing)
       for (const m of state.marbles) {
+        const my = m.x < 610 ? bridgeY : 382;
         ctx.fillStyle = m.color;
         ctx.beginPath();
-        ctx.arc(m.x, 382 - m.r, m.r, 0, Math.PI * 2);
+        ctx.arc(m.x, my - m.r, m.r, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = 'rgba(255,255,255,0.65)';
         ctx.beginPath();
-        ctx.arc(m.x - m.r * 0.3, 382 - m.r - m.r * 0.3, m.r * 0.3, 0, Math.PI * 2);
+        ctx.arc(m.x - m.r * 0.3, my - m.r - m.r * 0.3, m.r * 0.3, 0, Math.PI * 2);
         ctx.fill();
       }
 
