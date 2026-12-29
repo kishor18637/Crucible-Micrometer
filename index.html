@@ -176,8 +176,18 @@
         status: 'playing', // playing | win | lose
         feedback: null, // { text, color, timer }
         steamAlpha: 0,
+        playerZone: 'bridge', // 'bridge' | 'marble'
+        paused: false,
         part: null,
         sparks: [],
+        embers: Array.from({ length: 24 }, () => ({
+          x: Math.random() * canvas.width,
+          y: 360 + Math.random() * 100,
+          r: 1 + Math.random() * 2.2,
+          vy: 18 + Math.random() * 34,
+          vx: (Math.random() - 0.5) * 18,
+          alpha: 0.35 + Math.random() * 0.55,
+        })),
       };
       spawnPart();
       updateHUD();
@@ -316,6 +326,17 @@
       }
       if (e.code === 'KeyB') brushSlag();
       if (e.code === 'KeyR') reZero();
+      if (e.code === 'KeyP') {
+        if (state.status === 'playing') state.paused = !state.paused;
+      }
+      if (e.code === 'KeyQ') {
+        state.playerZone = 'bridge';
+        setFeedback('ON NARROW BRIDGE', '#f59e0b');
+      }
+      if (e.code === 'KeyE') {
+        state.playerZone = 'marble';
+        setFeedback('ON MARBLE PATH (ZERO-DRIFT)', '#e7e5e4');
+      }
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
@@ -325,12 +346,26 @@
     document.getElementById('btnRestart').addEventListener('click', newShift);
 
     function update(dt) {
-      if (state.status !== 'playing') return;
+      if (state.status !== 'playing' || state.paused) return;
+
+      // Ambient rising embers
+      for (const em of state.embers) {
+        em.y -= em.vy * dt;
+        em.x += em.vx * dt;
+        if (em.y < 140) {
+          em.y = canvas.height - 18;
+          em.x = Math.random() * canvas.width;
+        }
+      }
 
       const p = state.part;
-      // Cooling & timer
+      // Cooling & timer (faster cooling on marble path)
       p.timer -= dt;
-      p.heat = Math.max(0.08, p.heat - dt * 0.025);
+      const coolRate = state.playerZone === 'marble' ? 0.05 : 0.025;
+      p.heat = Math.max(0.08, p.heat - dt * coolRate);
+      if (state.playerZone === 'marble' && Math.abs(state.drift) > 0) {
+        state.drift *= Math.max(0, 1 - dt * 0.35);
+      }
       if (p.timer <= 0) {
         failPart('TIME EXPIRED');
         return;
@@ -581,6 +616,35 @@
         ctx.fillRect(s.x, s.y, 4, 4);
       }
       ctx.globalAlpha = 1;
+
+      // Ambient embers
+      for (const em of state.embers) {
+        ctx.fillStyle = `rgba(251, 146, 60, ${em.alpha})`;
+        ctx.fillRect(em.x, em.y, em.r, em.r);
+      }
+
+      // Active zone indicator
+      ctx.fillStyle = state.playerZone === 'marble' ? '#e7e5e4' : '#f59e0b';
+      ctx.font = 'bold 12px system-ui';
+      ctx.textAlign = 'left';
+      ctx.fillText(
+        `ZONE: ${state.playerZone === 'marble' ? 'MARBLE PATH' : 'NARROW BRIDGE'}  [Q/E]   |   PAUSE [P]`,
+        34,
+        h - 42
+      );
+
+      // Pause overlay
+      if (state.paused) {
+        ctx.fillStyle = 'rgba(12, 10, 9, 0.65)';
+        ctx.fillRect(0, 0, w, h);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f59e0b';
+        ctx.font = 'bold 38px system-ui';
+        ctx.fillText('PAUSED', centerX, h / 2 - 8);
+        ctx.fillStyle = '#f3e9df';
+        ctx.font = '18px system-ui';
+        ctx.fillText('Press P to resume shift', centerX, h / 2 + 26);
+      }
 
       // Feedback banner
       if (state.feedback) {
