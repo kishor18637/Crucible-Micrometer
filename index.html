@@ -178,7 +178,9 @@
         steamAlpha: 0,
         playerZone: 'bridge', // 'bridge' | 'marble'
         playerX: 255,
+        stage: 1, // 1 = Guided Starter, 2 = Advanced Multi-Bridge
         bridgeOffset: 10, // vertical px offset; 0 = flush with marble path
+        upperBridgeOffset: -12,
         paused: false,
         part: null,
         sparks: [],
@@ -378,6 +380,15 @@
         e.preventDefault();
         state.activeNode = (state.activeNode + 1) % state.nodes.length;
       }
+      if (e.code === 'KeyN') {
+        state.stage = state.stage === 1 ? 2 : 1;
+        if (state.stage === 2) {
+          state.slagCrusts.push({ x: 260, w: 28, h: 15, heat: 0.95, active: true });
+          setFeedback('ADVANCED STAGE: MULTI-BRIDGE & FAST SURGE', '#f59e0b');
+        } else {
+          setFeedback('STAGE 1: GUIDED STARTER', '#38bdf8');
+        }
+      }
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
@@ -410,10 +421,12 @@
       state.bridgeOffset = Math.max(-28, Math.min(28, state.bridgeOffset));
       const bridgeAligned = Math.abs(state.bridgeOffset) <= 6;
 
-      // Rising water level cycle every 10 seconds
-      state.waterCycle = (state.waterCycle + dt) % 10;
-      const wave = state.waterCycle > 6 ? Math.sin(((state.waterCycle - 6) / 4) * Math.PI) : 0;
-      state.waterRise = wave * 68; // rises up to 68 px during last 4s of cycle
+      // Rising water level cycle (10s in Stage 1, 8s in Advanced Stage 2)
+      const period = state.stage === 2 ? 8 : 10;
+      state.waterCycle = (state.waterCycle + dt) % period;
+      const surgeStart = period - 4;
+      const wave = state.waterCycle > surgeStart ? Math.sin(((state.waterCycle - surgeStart) / 4) * Math.PI) : 0;
+      state.waterRise = wave * (state.stage === 2 ? 82 : 68);
       state.leversSubmerged = state.waterRise > 38;
 
       // Cooling slag crust obstacles on the narrow bridge
@@ -661,10 +674,27 @@
       ctx.textAlign = 'center';
       ctx.fillText('GOAL', 210, bridgeY - 40);
 
-      // Rising water level cycle every 10 seconds
-      state.waterCycle = (state.waterCycle + dt) % 10;
-      const wave = state.waterCycle > 6 ? Math.sin(((state.waterCycle - 6) / 4) * Math.PI) : 0;
-      state.waterRise = wave * 68; // rises up to 68 px during last 4s of cycle
+      // Advanced Stage 2: Second Upper Narrow Bridge
+      if (state.stage === 2) {
+        const upY = 308 + state.upperBridgeOffset + Math.sin(now * 0.002) * 4;
+        ctx.fillStyle = '#37302c';
+        ctx.fillRect(230, upY, 380, 12);
+        ctx.fillStyle = '#f59e0b';
+        for (let x = 238; x < 600; x += 32) {
+          ctx.fillRect(x, upY + 2, 16, 3);
+        }
+        ctx.fillStyle = '#fde68a';
+        ctx.font = 'bold 10px system-ui';
+        ctx.textAlign = 'left';
+        ctx.fillText('STAGE 2: UPPER BRIDGE [N TO TOGGLE]', 234, upY - 6);
+      }
+
+      // Rising water level cycle (10s in Stage 1, 8s in Advanced Stage 2)
+      const period = state.stage === 2 ? 8 : 10;
+      state.waterCycle = (state.waterCycle + dt) % period;
+      const surgeStart = period - 4;
+      const wave = state.waterCycle > surgeStart ? Math.sin(((state.waterCycle - surgeStart) / 4) * Math.PI) : 0;
+      state.waterRise = wave * (state.stage === 2 ? 82 : 68);
       state.leversSubmerged = state.waterRise > 38;
 
       // Cooling slag crust obstacles on the narrow bridge
