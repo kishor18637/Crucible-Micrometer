@@ -388,14 +388,54 @@
       ctx.fillStyle = grad;
       ctx.fillRect(-10, -10, w + 20, h + 20);
 
+      // Upper exhaust hoods & gantry rail
+      ctx.fillStyle = '#26201d';
+      ctx.fillRect(0, 144, w, 12);
+      ctx.fillStyle = '#3a302b';
+      ctx.fillRect(0, 154, w, 4);
+
       // Molten channel at bottom
       ctx.fillStyle = '#c2410c';
-      ctx.fillRect(0, h - 28, w, 28);
+      ctx.fillRect(0, h - 34, w, 34);
       ctx.fillStyle = '#f97316';
       for (let x = 0; x < w; x += 90) {
         const wave = Math.sin(performance.now() * 0.003 + x * 0.02) * 4;
-        ctx.fillRect(x, h - 22 + wave, 52, 6);
+        ctx.fillRect(x, h - 24 + wave, 52, 6);
       }
+
+      // Narrow iron bridge (left to center)
+      ctx.fillStyle = '#37302c';
+      ctx.fillRect(0, 386, 610, 14);
+      ctx.fillStyle = '#574c45';
+      for (let x = 8; x < 600; x += 28) {
+        ctx.fillRect(x, 388, 16, 4); // grating slats
+      }
+      ctx.fillStyle = '#1f1a17';
+      ctx.fillRect(0, 398, 610, 4);
+
+      // Marble metrology path (right side, cool zero-drift wing)
+      const marbleGrad = ctx.createLinearGradient(610, 378, 610, 426);
+      marbleGrad.addColorStop(0, '#e7e5e4');
+      marbleGrad.addColorStop(1, '#a8a29e');
+      ctx.fillStyle = marbleGrad;
+      ctx.fillRect(610, 382, w - 610, 44);
+      // Brass trim border
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(610, 382, w - 610, 4);
+      ctx.fillRect(610, 382, 4, 44);
+      // Flagstone joints
+      ctx.strokeStyle = 'rgba(120, 113, 108, 0.45)';
+      ctx.lineWidth = 1.5;
+      for (let x = 665; x < w; x += 55) {
+        ctx.beginPath();
+        ctx.moveTo(x, 386);
+        ctx.lineTo(x, 426);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#57534e';
+      ctx.font = 'bold 11px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('MARBLE PATH — ZERO-DRIFT WING', 755, 418);
 
       const p = state.part;
       const centerX = w / 2;
