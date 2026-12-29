@@ -429,14 +429,70 @@
       ctx.fillStyle = '#3a302b';
       ctx.fillRect(0, 154, w, 4);
 
-      // Molten channel at bottom
+      // Smelting hall furnaces (left wall)
+      const now = performance.now();
+      const pulse = 0.72 + Math.sin(now * 0.004) * 0.18;
+      for (const fx of [26, 118]) {
+        ctx.fillStyle = '#29221e';
+        ctx.fillRect(fx, 198, 72, 188);
+        ctx.fillStyle = '#3f342d';
+        ctx.fillRect(fx - 4, 192, 80, 10);
+        // Arched glowing furnace door
+        ctx.fillStyle = `rgba(249, 115, 22, ${pulse})`;
+        ctx.beginPath();
+        ctx.arc(fx + 36, 300, 22, Math.PI, 0);
+        ctx.lineTo(fx + 58, 344);
+        ctx.lineTo(fx + 14, 344);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = `rgba(254, 240, 138, ${pulse * 0.65})`;
+        ctx.beginPath();
+        ctx.arc(fx + 36, 318, 11, Math.PI, 0);
+        ctx.lineTo(fx + 47, 344);
+        ctx.lineTo(fx + 25, 344);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Pouring molten metal stream from furnace spout
+      ctx.fillStyle = '#fb923c';
+      ctx.fillRect(150, 344, 10, 86);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(153, 344, 4, 86);
+
+      // Elevated side iron platforms & support struts
+      ctx.fillStyle = '#2f2723';
+      ctx.fillRect(0, 250, 200, 10);
+      ctx.fillStyle = '#443832';
+      ctx.fillRect(0, 248, 200, 3);
+      ctx.fillRect(680, 260, w - 680, 10);
+      ctx.fillStyle = '#574c45';
+      ctx.fillRect(680, 258, w - 680, 3);
+      // Platform struts
+      ctx.fillStyle = '#221c19';
+      ctx.fillRect(184, 260, 8, 126);
+      ctx.fillRect(700, 270, 8, 112);
+
+      // Molten metal channel (left/center basin)
       ctx.fillStyle = '#c2410c';
-      ctx.fillRect(0, h - 34, w, 34);
+      ctx.fillRect(0, h - 34, 610, 34);
       ctx.fillStyle = '#f97316';
-      for (let x = 0; x < w; x += 90) {
-        const wave = Math.sin(performance.now() * 0.003 + x * 0.02) * 4;
+      for (let x = 0; x < 590; x += 90) {
+        const wave = Math.sin(now * 0.003 + x * 0.02) * 4;
         ctx.fillRect(x, h - 24 + wave, 52, 6);
       }
+
+      // Cool water quenching channel (right side under marble wing)
+      ctx.fillStyle = '#0c4a6e';
+      ctx.fillRect(610, h - 34, w - 610, 34);
+      ctx.fillStyle = '#38bdf8';
+      for (let x = 622; x < w - 20; x += 68) {
+        const ripple = Math.sin(now * 0.0035 + x * 0.04) * 3;
+        ctx.fillRect(x, h - 22 + ripple, 38, 3);
+      }
+      // Stone divider wall between molten channel and water channel
+      ctx.fillStyle = '#57534e';
+      ctx.fillRect(606, h - 42, 8, 42);
 
       // Narrow iron bridge (left to center)
       ctx.fillStyle = '#37302c';
