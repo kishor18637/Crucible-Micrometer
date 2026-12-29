@@ -423,6 +423,14 @@
         }
         const leftLimit = bridgeAligned ? 210 : 614;
         if (m.x < leftLimit + m.r) {
+          if (bridgeAligned && state.status === 'playing') {
+            state.score += 300;
+            spawnSparks(215, bridgeY - 12, '#facc15', 32);
+            setFeedback('MARBLE CROSSED — LEVEL COMPLETE! (+300)', '#22c55e');
+            state.status = 'win';
+            updateHUD();
+            return;
+          }
           m.x = leftLimit + m.r;
           m.vx = Math.abs(m.vx);
         } else if (m.x > canvas.width - 14 - m.r) {
@@ -619,6 +627,17 @@
       // Alignment seam lamp
       ctx.fillStyle = bridgeAligned ? '#22c55e' : '#ef4444';
       ctx.fillRect(604, 378, 6, 12);
+
+      // Delivery goal pad on the far end of the calibrated bridge
+      ctx.fillStyle = bridgeAligned ? 'rgba(34, 197, 94, 0.35)' : 'rgba(120, 113, 108, 0.25)';
+      ctx.fillRect(198, bridgeY - 34, 24, 34);
+      ctx.strokeStyle = bridgeAligned ? '#22c55e' : '#57534e';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(198, bridgeY - 34, 24, 34);
+      ctx.fillStyle = bridgeAligned ? '#86efac' : '#a8a29e';
+      ctx.font = 'bold 10px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('GOAL', 210, bridgeY - 40);
 
       // Rising water level cycle every 10 seconds
       state.waterCycle = (state.waterCycle + dt) % 10;
