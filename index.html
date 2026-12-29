@@ -945,6 +945,27 @@
         h - 42
       );
 
+      // Guided Starter Stage overlay (active during Part 1)
+      if (state.status === 'playing' && state.quota === 0) {
+        let stepText = 'STEP 4/4: Press [SPACE] to lock your measurement!';
+        if (p.hasSlag) {
+          stepText = 'STEP 1/4: Press [B] to brush slag off the part.';
+        } else if (Math.abs(state.bridgeOffset) > 6) {
+          stepText = 'STEP 2/4: Press [W/S] to align the bridge until the seam glows GREEN.';
+        } else if (Math.abs(compensated - p.target) > p.alloy.tol) {
+          stepText = 'STEP 3/4: Use [A/D] (hold [SHIFT] for fine) to center the needle.';
+        }
+        ctx.fillStyle = 'rgba(20, 16, 14, 0.86)';
+        ctx.fillRect(190, 154, 520, 30);
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(190, 154, 520, 30);
+        ctx.fillStyle = '#fde68a';
+        ctx.font = 'bold 13px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText(`STARTER GUIDE — ${stepText}`, centerX, 174);
+      }
+
       // Pause overlay
       if (state.paused) {
         ctx.fillStyle = 'rgba(12, 10, 9, 0.65)';
