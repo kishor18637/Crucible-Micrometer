@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crucible Micrometer</title>
+  <style>
+    :root {
+      --bg: #12100f;
+      --panel: #1d1917;
+      --border: #3a302b;
+      --text: #f3e9df;
+      --muted: #a69586;
+      --amber: #f59e0b;
+      --lava: #ef4444;
+      --ok: #22c55e;
+      --gold: #facc15;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top, #281b14 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 920px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.2rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--amber);
+    }
+    .stats {
+      display: flex;
+      gap: 16px;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+    .stats strong { color: var(--text); }
+    canvas {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: #171311;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+    .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      background: #2c2420;
+      color: var(--text);
+      border: 1px solid #4e3f37;
+      border-radius: 7px;
+      padding: 8px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+    button:hover { background: #3b302a; }
+    button:active { transform: translateY(1px); }
+    button.primary {
+      background: var(--amber);
+      color: #16110d;
+      border-color: #fbbf24;
+    }
+    button.primary:hover { background: #fbbf24; }
+    .hint {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    kbd {
+      background: #2c2420;
+      border: 1px solid #4e3f37;
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 0.78rem;
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Crucible Micrometer</h1>
+      <div class="stats">
+        <span>Shift Quota: <strong id="uiQuota">0 / 10</strong></span>
+        <span>Scrap: <strong id="uiScrap">0 / 3</strong></span>
+        <span>Score: <strong id="uiScore">0</strong></span>
+        <span>Streak: <strong id="uiStreak">0</strong></span>
+      </div>
+    </header>
+
+    <canvas id="game" width="900" height="460"></canvas>
+
+    <div class="controls">
+      <div class="btns">
+        <button id="btnBrush">Brush Slag <kbd>B</kbd></button>
+        <button id="btnZero">Re-Zero <kbd>R</kbd></button>
+        <button id="btnLock" class="primary">Lock Reading <kbd>Space</kbd></button>
+        <button id="btnRestart">New Shift</button>
+      </div>
+      <div class="hint">
+        Move spindle: <kbd>A</kbd>/<kbd>D</kbd> or <kbd>&larr;</kbd>/<kbd>&rarr;</kbd> &middot;
+        Fine ratchet: hold <kbd>Shift</kbd>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    const uiQuota = document.getElementById('uiQuota');
+    const uiScrap = document.getElementById('uiScrap');
+    const uiScore = document.getElementById('uiScore');
+    const uiStreak = document.getElementById('uiStreak');
+
+    const ALLOYS = [
+      { name: 'Cast Iron', color: '#6b7280', glow: '#9ca3af', tol: 0.045, gold: 0.015, expansion: 0.025, driftAdd: 0.012, crushMargin: 0.14 },
+      { name: 'Copper', color: '#c26d38', glow: '#f59e0b', tol: 0.035, gold: 0.012, expansion: 0.055, driftAdd: 0.015, crushMargin: 0.08 },
+      { name: 'Tool Steel', color: '#94a3b8', glow: '#cbd5e1', tol: 0.025, gold: 0.008, expansion: 0.035, driftAdd: 0.022, crushMargin: 0.11 },
+    ];
+
+    const keys = {};
+    let state = null;
+    let lastTime = 0;
+
+    function newShift() {
+      state = {
+        quota: 0,
+        quotaTarget: 10,
+        scrap: 0,
+        maxScrap: 3,
+        score: 0,
+        streak: 0,
+        drift: 0,
+        spindle: 10.6, // mm opening
+        tremorTimer: 4,
+        tremorActive: 0,
+        status: 'playing', // playing | win | lose
+        feedback: null, // { text, color, timer }
+        steamAlpha: 0,
+        part: null,
+        sparks: [],
+      };
+      spawnPart();
+      updateHUD();
+    }
+
+    function spawnPart() {
+      const alloyIdx = state.quota < 2 ? 0 : Math.floor(Math.random() * ALLOYS.length);
+      const alloy = ALLOYS[alloyIdx];
+      const baseSpec = +(8.2 + Math.random() * 2.0).toFixed(3); // target cold size
+      const heat = +(0.45 + Math.random() * 0.55).toFixed(2); // 0..1
+      const hasSlag = Math.random() < (alloy.name === 'Cast Iron' ? 0.65 : 0.35);
+      const slagOffset = hasSlag ? +(0.04 + Math.random() * 0.06).toFixed(3) : 0;
+
+      state.part = {
+        alloy,
+        target: baseSpec,
+        heat,
+        hasSlag,
+        slagOffset,
+        timer: Math.max(12, 20 - state.quota * 0.5),
+        maxTimer: Math.max(12, 20 - state.quota * 0.5),
+      };
+      state.spindle = +(baseSpec + 0.65).toFixed(3);
+    }
+
+    function getTruePartSize() {
+      const p = state.part;
+      return p.target + p.heat * p.alloy.expansion + (p.hasSlag ? p.slagOffset : 0);
+    }
+
+    function getDisplayedReading(jitter = 0) {
+      return state.spindle + state.drift + jitter;
+    }
+
+    function updateHUD() {
+      uiQuota.textContent = `${state.quota} / ${state.quotaTarget}`;
+      uiScrap.textContent = `${state.scrap} / ${state.maxScrap}`;
+      uiScore.textContent = state.score;
+      uiStreak.textContent = state.streak;
+    }
+
+    function setFeedback(text, color) {
+      state.feedback = { text, color, timer: 1.6 };
+    }
+
+    function spawnSparks(x, y, color, count = 18) {
+      for (let i = 0; i < count; i++) {
+        state.sparks.push({
+          x, y,
+          vx: (Math.random() - 0.5) * 240,
+          vy: -60 - Math.random() * 180,
+          life: 0.45 + Math.random() * 0.35,
+          color
+        });
+      }
+    }
+
+    function brushSlag() {
+      if (state.status !== 'playing' || !state.part.hasSlag) return;
+      state.part.hasSlag = false;
+      spawnSparks(450, 260, '#f59e0b', 16);
+      setFeedback('SLAG CLEARED', '#f59e0b');
+    }
+
+    function reZero() {
+      if (state.status !== 'playing') return;
+      state.drift = 0;
+      setFeedback('MICROMETER RE-ZEROED', '#38bdf8');
+    }
+
+    function lockMeasurement() {
+      if (state.status !== 'playing') return;
+      const p = state.part;
+      const trueSize = getTruePartSize();
+      const jitter = state.tremorActive > 0 ? Math.sin(performance.now() * 0.045) * 0.04 : 0;
+      const measured = getDisplayedReading(jitter);
+
+      // Check over-clamp crush
+      if (state.spindle < trueSize - p.alloy.crushMargin) {
+        failPart('CRUSHED HOT METAL!');
+        return;
+      }
+
+      // Compensate for current thermal expansion
+      const compensated = measured - p.heat * p.alloy.expansion;
+      const err = Math.abs(compensated - p.target);
+
+      state.drift += p.alloy.driftAdd * (Math.random() < 0.5 ? 1 : -1);
+
+      if (err <= p.alloy.gold) {
+        state.quota++;
+        state.streak++;
+        const pts = 250 + state.streak * 50;
+        state.score += pts;
+        spawnSparks(450, 250, '#facc15', 28);
+        setFeedback(`PERFECT! Δ${err.toFixed(3)} mm (+${pts})`, '#facc15');
+        advanceOrEnd();
+      } else if (err <= p.alloy.tol) {
+        state.quota++;
+        state.streak++;
+        const pts = 120 + state.streak * 20;
+        state.score += pts;
+        spawnSparks(450, 250, '#22c55e', 16);
+        setFeedback(`PASS Δ${err.toFixed(3)} mm (+${pts})`, '#22c55e');
+        advanceOrEnd();
+      } else {
+        failPart(`OUT OF SPEC (Δ${err.toFixed(3)} mm)`);
+      }
+    }
+
+    function failPart(reason) {
+      state.scrap++;
+      state.streak = 0;
+      spawnSparks(450, 250, '#ef4444', 24);
+      setFeedback(`SCRAP — ${reason}`, '#ef4444');
+      advanceOrEnd();
+    }
+
+    function advanceOrEnd() {
+      updateHUD();
+      if (state.scrap >= state.maxScrap) {
+        state.status = 'lose';
+      } else if (state.quota >= state.quotaTarget) {
+        state.status = 'win';
+      } else {
+        spawnPart();
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (['ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+      if (e.code === 'Space' || e.code === 'Enter') {
+        if (state.status !== 'playing') newShift();
+        else lockMeasurement();
+      }
+      if (e.code === 'KeyB') brushSlag();
+      if (e.code === 'KeyR') reZero();
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    document.getElementById('btnBrush').addEventListener('click', brushSlag);
+    document.getElementById('btnZero').addEventListener('click', reZero);
+    document.getElementById('btnLock').addEventListener('click', lockMeasurement);
+    document.getElementById('btnRestart').addEventListener('click', newShift);
+
+    function update(dt) {
+      if (state.status !== 'playing') return;
+
+      const p = state.part;
+      // Cooling & timer
+      p.timer -= dt;
+      p.heat = Math.max(0.08, p.heat - dt * 0.025);
+      if (p.timer <= 0) {
+        failPart('TIME EXPIRED');
+        return;
+      }
+
+      // Spindle movement
+      const fine = keys['ShiftLeft'] || keys['ShiftRight'];
+      const speed = fine ? 0.16 : 0.95; // mm/s
+      if (keys['ArrowLeft'] || keys['KeyA']) state.spindle -= speed * dt;
+      if (keys['ArrowRight'] || keys['KeyD']) state.spindle += speed * dt;
+      state.spindle = Math.max(7.6, Math.min(11.6, state.spindle));
+
+      // Floor tremor hazard
+      state.tremorTimer -= dt;
+      if (state.tremorTimer <= 0) {
+        state.tremorActive = 1.6;
+        state.tremorTimer = 5 + Math.random() * 4;
+      }
+      if (state.tremorActive > 0) state.tremorActive -= dt;
+
+      // Occasional steam haze after quota >= 3
+      if (state.quota >= 3) {
+        state.steamAlpha = 0.08 + Math.max(0, Math.sin(performance.now() * 0.0012)) * 0.16;
+      }
+
+      if (state.feedback) {
+        state.feedback.timer -= dt;
+        if (state.feedback.timer <= 0) state.feedback = null;
+      }
+
+      for (let i = state.sparks.length - 1; i >= 0; i--) {
+        const s = state.sparks[i];
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.vy += 420 * dt;
+        s.life -= dt;
+        if (s.life <= 0) state.sparks.splice(i, 1);
+      }
+    }
+
+    function draw() {
+      const w = canvas.width;
+      const h = canvas.height;
+      const shakeX = state.tremorActive > 0 ? (Math.random() - 0.5) * 6 : 0;
+      const shakeY = state.tremorActive > 0 ? (Math.random() - 0.5) * 4 : 0;
+
+      ctx.save();
+      ctx.translate(shakeX, shakeY);
+
+      // Background foundry glow
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, '#1e1714');
+      grad.addColorStop(0.75, '#191210');
+      grad.addColorStop(1, '#3b150c');
+      ctx.fillStyle = grad;
+      ctx.fillRect(-10, -10, w + 20, h + 20);
+
+      // Molten channel at bottom
+      ctx.fillStyle = '#c2410c';
+      ctx.fillRect(0, h - 28, w, 28);
+      ctx.fillStyle = '#f97316';
+      for (let x = 0; x < w; x += 90) {
+        const wave = Math.sin(performance.now() * 0.003 + x * 0.02) * 4;
+        ctx.fillRect(x, h - 22 + wave, 52, 6);
+      }
+
+      const p = state.part;
+      const centerX = w / 2;
+      const partY = 260;
+      const pxPerMm = 110;
+      const trueSize = getTruePartSize();
+      const halfTruePx = (trueSize - 7.5) * pxPerMm * 0.5;
+      const halfSpindlePx = (state.spindle - 7.5) * pxPerMm * 0.5;
+
+      // Micrometer C-frame
+      ctx.strokeStyle = '#574c45';
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.moveTo(centerX - 280, partY);
+      ctx.lineTo(centerX - 280, partY + 120);
+      ctx.lineTo(centerX + 280, partY + 120);
+      ctx.lineTo(centerX + 280, partY);
+      ctx.stroke();
+
+      // Fixed Anvil (left)
+      ctx.fillStyle = '#78716c';
+      ctx.fillRect(centerX - halfTruePx - 36, partY - 38, 36, 76);
+
+      // Forged Workpiece
+      const partW = halfTruePx * 2;
+      ctx.fillStyle = p.alloy.color;
+      ctx.fillRect(centerX - halfTruePx, partY - 56, partW, 112);
+
+      // Heat glow overlay on workpiece
+      ctx.fillStyle = `rgba(249, 115, 22, ${p.heat * 0.55})`;
+      ctx.fillRect(centerX - halfTruePx, partY - 56, partW, 112);
+
+      // Slag crust if present
+      if (p.hasSlag) {
+        ctx.fillStyle = '#292524';
+        for (let y = -50; y < 50; y += 22) {
+          ctx.fillRect(centerX + halfTruePx - 6, partY + y, 12, 14);
+        }
+        ctx.fillStyle = '#f59e0b';
+        ctx.font = 'bold 13px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText('SLAG DETECTED [B]', centerX, partY - 72);
+      }
+
+      // Movable Spindle (right)
+      const spindleX = centerX + halfSpindlePx;
+      ctx.fillStyle = '#d6d3d1';
+      ctx.fillRect(spindleX, partY - 26, 48, 52);
+      ctx.fillStyle = '#a8a29e';
+      ctx.fillRect(spindleX + 48, partY - 40, 88, 80);
+
+      // Top Readout Bar (Vernier / Spec)
+      ctx.fillStyle = 'rgba(20, 16, 14, 0.88)';
+      ctx.fillRect(30, 22, w - 60, 122);
+      ctx.strokeStyle = '#3f342d';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(30, 22, w - 60, 122);
+
+      const jitter = state.tremorActive > 0 ? Math.sin(performance.now() * 0.045) * 0.04 : 0;
+      const reading = getDisplayedReading(jitter);
+      const expansion = p.heat * p.alloy.expansion;
+      const compensated = reading - expansion;
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#a8a29e';
+      ctx.font = '13px system-ui';
+      ctx.fillText('ALLOY', 52, 50);
+      ctx.fillStyle = p.alloy.glow;
+      ctx.font = 'bold 20px system-ui';
+      ctx.fillText(p.alloy.name.toUpperCase(), 52, 76);
+
+      ctx.fillStyle = '#a8a29e';
+      ctx.font = '13px system-ui';
+      ctx.fillText('TARGET SPEC (COLD)', 225, 50);
+      ctx.fillStyle = '#f3e9df';
+      ctx.font = 'bold 22px monospace';
+      ctx.fillText(`${p.target.toFixed(3)} ±${p.alloy.tol.toFixed(3)}`, 225, 76);
+
+      ctx.fillStyle = '#a8a29e';
+      ctx.font = '13px system-ui';
+      ctx.fillText('MICROMETER READING', 485, 50);
+      ctx.fillStyle = '#f59e0b';
+      ctx.font = 'bold 24px monospace';
+      ctx.fillText(`${reading.toFixed(3)} mm`, 485, 76);
+
+      ctx.fillStyle = '#a8a29e';
+      ctx.font = '13px system-ui';
+      ctx.fillText('DRIFT', 710, 50);
+      ctx.fillStyle = Math.abs(state.drift) > 0.02 ? '#ef4444' : '#38bdf8';
+      ctx.font = 'bold 20px monospace';
+      ctx.fillText(`${state.drift >= 0 ? '+' : ''}${state.drift.toFixed(3)}`, 710, 76);
+
+      // Sub-info row
+      ctx.font = '13px monospace';
+      ctx.fillStyle = '#fb923c';
+      ctx.fillText(`HEAT OFFSET: +${expansion.toFixed(3)} mm (${Math.round(p.heat * 900)}°C)`, 52, 114);
+      ctx.fillStyle = '#d6d3d1';
+      ctx.fillText(`EST. COLD: ${compensated.toFixed(3)} mm`, 380, 114);
+
+      // Timer bar
+      const pct = Math.max(0, p.timer / p.maxTimer);
+      ctx.fillStyle = '#292524';
+      ctx.fillRect(620, 102, 220, 14);
+      ctx.fillStyle = pct < 0.28 ? '#ef4444' : '#22c55e';
+      ctx.fillRect(620, 102, 220 * pct, 14);
+
+      // Precision alignment gauge along bottom of frame
+      const gaugeX = 180;
+      const gaugeW = 540;
+      const gaugeY = 398;
+      ctx.fillStyle = '#261f1b';
+      ctx.fillRect(gaugeX, gaugeY - 12, gaugeW, 24);
+      const scale = 1400; // px per mm error
+      const diff = compensated - p.target;
+      const okHalf = p.alloy.tol * scale;
+      const goldHalf = p.alloy.gold * scale;
+      ctx.fillStyle = 'rgba(34, 197, 94, 0.35)';
+      ctx.fillRect(centerX - okHalf, gaugeY - 12, okHalf * 2, 24);
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.65)';
+      ctx.fillRect(centerX - goldHalf, gaugeY - 12, goldHalf * 2, 24);
+      ctx.fillStyle = '#f3e9df';
+      const needleX = Math.max(gaugeX, Math.min(gaugeX + gaugeW, centerX + diff * scale));
+      ctx.fillRect(needleX - 3, gaugeY - 18, 6, 36);
+
+      // Steam haze
+      if (state.steamAlpha > 0) {
+        ctx.fillStyle = `rgba(240, 235, 230, ${state.steamAlpha})`;
+        ctx.fillRect(0, 145, w, 240);
+      }
+
+      // Tremor indicator
+      if (state.tremorActive > 0) {
+        ctx.fillStyle = '#ef4444';
+        ctx.font = 'bold 14px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText('TREMOR ACTIVE — STEADY LOCK', centerX, 174);
+      }
+
+      // Sparks
+      for (const s of state.sparks) {
+        ctx.fillStyle = s.color;
+        ctx.globalAlpha = Math.max(0, s.life * 2);
+        ctx.fillRect(s.x, s.y, 4, 4);
+      }
+      ctx.globalAlpha = 1;
+
+      // Feedback banner
+      if (state.feedback) {
+        ctx.font = 'bold 22px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = state.feedback.color;
+        ctx.fillText(state.feedback.text, centerX, 355);
+      }
+
+      // Win / Lose Overlay
+      if (state.status !== 'playing') {
+        ctx.fillStyle = 'rgba(12, 10, 9, 0.78)';
+        ctx.fillRect(0, 0, w, h);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = state.status === 'win' ? '#22c55e' : '#ef4444';
+        ctx.font = 'bold 42px system-ui';
+        ctx.fillText(state.status === 'win' ? 'SHIFT COMPLETE' : 'SHIFT FAILED', centerX, h / 2 - 20);
+        ctx.fillStyle = '#f3e9df';
+        ctx.font = '20px system-ui';
+        ctx.fillText(`Final Score: ${state.score}  |  Press Space or "New Shift"`, centerX, h / 2 + 24);
+      }
+
+      ctx.restore();
+    }
+
+    function loop(ts) {
+      const dt = Math.min(0.05, (ts - lastTime) / 1000 || 0.016);
+      lastTime = ts;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    newShift();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
