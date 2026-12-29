@@ -191,6 +191,9 @@
           { x: 340, w: 30, h: 16, heat: 0.9, active: true },
           { x: 495, w: 26, h: 14, heat: 0.75, active: true },
         ],
+        waterCycle: 0, // seconds; cycles every 10s
+        waterRise: 0, // 0..42 px
+        leversSubmerged: false,
         embers: Array.from({ length: 24 }, () => ({
           x: Math.random() * canvas.width,
           y: 360 + Math.random() * 100,
@@ -258,6 +261,10 @@
 
     function brushSlag() {
       if (state.status !== 'playing') return;
+      if (state.leversSubmerged) {
+        setFeedback('LEVER SUBMERGED — WAIT!', '#38bdf8');
+        return;
+      }
       let cleared = false;
       if (state.part.hasSlag) {
         state.part.hasSlag = false;
@@ -389,6 +396,12 @@
       if (keys['KeyS'] || keys['ArrowDown']) state.bridgeOffset += bridgeSpeed * dt;
       state.bridgeOffset = Math.max(-28, Math.min(28, state.bridgeOffset));
       const bridgeAligned = Math.abs(state.bridgeOffset) <= 6;
+
+      // Rising water level cycle every 10 seconds
+      state.waterCycle = (state.waterCycle + dt) % 10;
+      const wave = state.waterCycle > 6 ? Math.sin(((state.waterCycle - 6) / 4) * Math.PI) : 0;
+      state.waterRise = wave * 68; // rises up to 68 px during last 4s of cycle
+      state.leversSubmerged = state.waterRise > 38;
 
       // Cooling slag crust obstacles on the narrow bridge
       for (const c of state.slagCrusts) {
@@ -569,17 +582,28 @@
         ctx.fillRect(x, h - 24 + wave, 52, 6);
       }
 
-      // Cool water quenching channel (right side under marble wing)
-      ctx.fillStyle = '#0c4a6e';
-      ctx.fillRect(610, h - 34, w - 610, 34);
+      // Cool water quenching channel (right side, rises every 10s)
+      const waterTop = h - 34 - state.waterRise;
+      ctx.fillStyle = state.leversSubmerged ? 'rgba(14, 116, 144, 0.85)' : '#0c4a6e';
+      ctx.fillRect(610, waterTop, w - 610, 34 + state.waterRise);
       ctx.fillStyle = '#38bdf8';
       for (let x = 622; x < w - 20; x += 68) {
         const ripple = Math.sin(now * 0.0035 + x * 0.04) * 3;
-        ctx.fillRect(x, h - 22 + ripple, 38, 3);
+        ctx.fillRect(x, waterTop + 8 + ripple, 38, 3);
       }
       // Stone divider wall between molten channel and water channel
       ctx.fillStyle = '#57534e';
       ctx.fillRect(606, h - 42, 8, 42);
+      // Water cycle status label
+      ctx.fillStyle = state.leversSubmerged ? '#7dd3fc' : '#a8a29e';
+      ctx.font = 'bold 11px system-ui';
+      ctx.textAlign = 'right';
+      const secLeft = Math.ceil(10 - state.waterCycle);
+      ctx.fillText(
+        state.leversSubmerged ? 'FLOODING — LEVER SUBMERGED' : `WATER SURGE: ${secLeft}s`,
+        w - 20,
+        h - 46
+      );
 
       // Narrow iron bridge (left to center, vertically adjustable via W/S)
       const bridgeY = 386 + state.bridgeOffset;
@@ -595,6 +619,12 @@
       // Alignment seam lamp
       ctx.fillStyle = bridgeAligned ? '#22c55e' : '#ef4444';
       ctx.fillRect(604, 378, 6, 12);
+
+      // Rising water level cycle every 10 seconds
+      state.waterCycle = (state.waterCycle + dt) % 10;
+      const wave = state.waterCycle > 6 ? Math.sin(((state.waterCycle - 6) / 4) * Math.PI) : 0;
+      state.waterRise = wave * 68; // rises up to 68 px during last 4s of cycle
+      state.leversSubmerged = state.waterRise > 38;
 
       // Cooling slag crust obstacles on the narrow bridge
       for (const c of state.slagCrusts) {
