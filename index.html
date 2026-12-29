@@ -177,9 +177,15 @@
         feedback: null, // { text, color, timer }
         steamAlpha: 0,
         playerZone: 'bridge', // 'bridge' | 'marble'
+        playerX: 255,
         paused: false,
         part: null,
         sparks: [],
+        marbles: [
+          { x: 640, r: 8, vx: 52, color: '#38bdf8' },
+          { x: 740, r: 7, vx: -40, color: '#e7e5e4' },
+          { x: 830, r: 9, vx: 32, color: '#facc15' },
+        ],
         embers: Array.from({ length: 24 }, () => ({
           x: Math.random() * canvas.width,
           y: 360 + Math.random() * 100,
@@ -358,6 +364,22 @@
         }
       }
 
+      // Smooth player character movement between Narrow Bridge and Marble Path
+      const targetX = state.playerZone === 'marble' ? 700 : 255;
+      state.playerX += (targetX - state.playerX) * Math.min(1, dt * 6);
+
+      // Rolling calibration marbles along the marble path
+      for (const m of state.marbles) {
+        m.x += m.vx * dt;
+        if (m.x < 626 + m.r) {
+          m.x = 626 + m.r;
+          m.vx = Math.abs(m.vx);
+        } else if (m.x > canvas.width - 14 - m.r) {
+          m.x = canvas.width - 14 - m.r;
+          m.vx = -Math.abs(m.vx);
+        }
+      }
+
       const p = state.part;
       // Cooling & timer (faster cooling on marble path)
       p.timer -= dt;
@@ -527,6 +549,57 @@
       ctx.font = 'bold 11px system-ui';
       ctx.textAlign = 'center';
       ctx.fillText('MARBLE PATH — ZERO-DRIFT WING', 755, 418);
+
+      // Interactive Control Objects
+      // 1) Slag Brush Lever (on bridge left)
+      ctx.fillStyle = '#292524';
+      ctx.fillRect(198, 360, 12, 26);
+      ctx.fillStyle = state.part.hasSlag ? '#f59e0b' : '#78716c';
+      ctx.beginPath();
+      ctx.arc(204, 358, 7, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2) Re-Zero Gauge Pedestal (on marble path)
+      ctx.fillStyle = '#44403c';
+      ctx.fillRect(790, 344, 24, 38);
+      ctx.fillStyle = Math.abs(state.drift) > 0.02 ? '#ef4444' : '#38bdf8';
+      ctx.fillRect(794, 336, 16, 10);
+
+      // Rolling Calibration Marbles (on marble path)
+      for (const m of state.marbles) {
+        ctx.fillStyle = m.color;
+        ctx.beginPath();
+        ctx.arc(m.x, 382 - m.r, m.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.beginPath();
+        ctx.arc(m.x - m.r * 0.3, 382 - m.r - m.r * 0.3, m.r * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Player Character (Foundry Inspector)
+      const px = state.playerX;
+      const floorY = state.playerZone === 'marble' ? 382 : 386;
+      const bob = Math.sin(now * 0.008) * 1.5;
+      // Legs
+      ctx.fillStyle = '#292524';
+      ctx.fillRect(px - 7, floorY - 16, 5, 16);
+      ctx.fillRect(px + 2, floorY - 16, 5, 16);
+      // Apron torso
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(px - 10, floorY - 38 + bob, 20, 24);
+      // Head
+      ctx.fillStyle = '#f5d0b5';
+      ctx.beginPath();
+      ctx.arc(px, floorY - 46 + bob, 8, 0, Math.PI * 2);
+      ctx.fill();
+      // Hardhat & lamp
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(px, floorY - 48 + bob, 9, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(px + 4, floorY - 52 + bob, 4, 3);
 
       const p = state.part;
       const centerX = w / 2;
