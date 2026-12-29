@@ -771,14 +771,6 @@
         ctx.fillText('STAGE 2: UPPER BRIDGE [N TO TOGGLE]', 234, upY - 6);
       }
 
-      // Rising water level cycle (10s in Stage 1, 8s in Advanced Stage 2)
-      const period = state.stage === 2 ? 8 : 10;
-      state.waterCycle = (state.waterCycle + dt) % period;
-      const surgeStart = period - 4;
-      const wave = state.waterCycle > surgeStart ? Math.sin(((state.waterCycle - surgeStart) / 4) * Math.PI) : 0;
-      state.waterRise = wave * (state.stage === 2 ? 82 : 68);
-      state.leversSubmerged = state.waterRise > 38;
-
       // Cooling slag crust obstacles on the narrow bridge
       for (const c of state.slagCrusts) {
         if (!c.active) continue;
