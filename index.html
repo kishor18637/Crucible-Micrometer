@@ -182,6 +182,7 @@
         tremorTimer: 4,
         tremorActive: 0,
         status: 'playing', // playing | win | lose
+        endReason: '',
         feedback: null, // { text, color, timer }
         steamAlpha: 0,
         playerZone: 'bridge', // 'bridge' | 'marble'
@@ -358,6 +359,7 @@
     function failPart(reason) {
       state.scrap++;
       state.streak = 0;
+      state.endReason = reason;
       spawnSparks(450, 250, '#ef4444', 24);
       setFeedback(`SCRAP — ${reason}`, '#ef4444');
       advanceOrEnd();
@@ -367,8 +369,10 @@
       updateHUD();
       if (state.scrap >= state.maxScrap) {
         state.status = 'lose';
+        state.endReason = `Max Scrap Reached (${state.endReason || 'Out of Tolerance'})`;
       } else if (state.quota >= state.quotaTarget) {
         state.status = 'win';
+        state.endReason = 'Shift Quota Certified Within Spec!';
       } else {
         spawnPart();
       }
@@ -520,6 +524,7 @@
             spawnSparks(215, bridgeY - 12, '#facc15', 32);
             setFeedback('MARBLE CROSSED — LEVEL COMPLETE! (+300)', '#22c55e');
             state.status = 'win';
+            state.endReason = 'Calibration Marble Successfully Crossed the Bridge!';
             updateHUD();
             return;
           }
@@ -1161,17 +1166,25 @@
         ctx.fillText(state.feedback.text, centerX, 355);
       }
 
-      // Win / Lose Overlay
+      // Win / Lose / Game-Over Overlay
       if (state.status !== 'playing') {
-        ctx.fillStyle = 'rgba(12, 10, 9, 0.78)';
+        const isWin = state.status === 'win';
+        const calNodes = state.nodes.filter(n => n.calibrated).length;
+        ctx.fillStyle = 'rgba(12, 10, 9, 0.84)';
         ctx.fillRect(0, 0, w, h);
         ctx.textAlign = 'center';
-        ctx.fillStyle = state.status === 'win' ? '#22c55e' : '#ef4444';
-        ctx.font = 'bold 42px system-ui';
-        ctx.fillText(state.status === 'win' ? 'SHIFT COMPLETE' : 'SHIFT FAILED', centerX, h / 2 - 20);
+        ctx.fillStyle = isWin ? '#22c55e' : '#ef4444';
+        ctx.font = 'bold 44px system-ui';
+        ctx.fillText(isWin ? 'VICTORY — SHIFT COMPLETE' : 'GAME OVER — SHIFT FAILED', centerX, h / 2 - 44);
+        ctx.fillStyle = isWin ? '#bbf7d0' : '#fecaca';
+        ctx.font = '18px system-ui';
+        ctx.fillText(state.endReason || (isWin ? 'Bridge & quota certified!' : 'Too many scrapped parts.'), centerX, h / 2 - 8);
         ctx.fillStyle = '#f3e9df';
-        ctx.font = '20px system-ui';
-        ctx.fillText(`Final Score: ${state.score}  |  Press Space or "New Shift"`, centerX, h / 2 + 24);
+        ctx.font = 'bold 17px monospace';
+        ctx.fillText(`SCORE: ${state.score}   |   QUOTA: ${state.quota}/${state.quotaTarget}   |   NODES: ${calNodes}/${state.nodes.length}`, centerX, h / 2 + 28);
+        ctx.fillStyle = '#f59e0b';
+        ctx.font = '15px system-ui';
+        ctx.fillText('Press Space or click "New Shift" to play again', centerX, h / 2 + 64);
       }
 
       ctx.restore();
