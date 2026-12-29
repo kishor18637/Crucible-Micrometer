@@ -194,6 +194,12 @@
         waterCycle: 0, // seconds; cycles every 10s
         waterRise: 0, // 0..42 px
         leversSubmerged: false,
+        activeNode: 0,
+        nodes: [
+          { name: 'INLET', x: 300, value: 0.1, target: 0.3, calibrated: false },
+          { name: 'CLAMP', x: 460, value: 0.2, target: 0.65, calibrated: false },
+          { name: 'GATE', x: 680, value: 0.15, target: 0.85, calibrated: false },
+        ],
         embers: Array.from({ length: 24 }, () => ({
           x: Math.random() * canvas.width,
           y: 360 + Math.random() * 100,
@@ -365,6 +371,13 @@
         state.playerZone = 'marble';
         setFeedback('ON MARBLE PATH (ZERO-DRIFT)', '#e7e5e4');
       }
+      if (e.code === 'Digit1') state.activeNode = 0;
+      if (e.code === 'Digit2') state.activeNode = 1;
+      if (e.code === 'Digit3') state.activeNode = 2;
+      if (e.code === 'Tab') {
+        e.preventDefault();
+        state.activeNode = (state.activeNode + 1) % state.nodes.length;
+      }
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
@@ -479,12 +492,21 @@
         return;
       }
 
-      // Spindle movement
+      // Spindle movement (also drives active micrometer control node)
       const fine = keys['ShiftLeft'] || keys['ShiftRight'];
       const speed = fine ? 0.16 : 0.95; // mm/s
       if (keys['ArrowLeft'] || keys['KeyA']) state.spindle -= speed * dt;
       if (keys['ArrowRight'] || keys['KeyD']) state.spindle += speed * dt;
       state.spindle = Math.max(7.6, Math.min(11.6, state.spindle));
+
+      const node = state.nodes[state.activeNode];
+      if (node) {
+        const nodeRate = fine ? 0.12 : 0.45;
+        if (keys['ArrowLeft'] || keys['KeyA']) node.value -= nodeRate * dt;
+        if (keys['ArrowRight'] || keys['KeyD']) node.value += nodeRate * dt;
+        node.value = Math.max(0, Math.min(1, node.value));
+        node.calibrated = Math.abs(node.value - node.target) <= 0.08;
+      }
 
       // Floor tremor hazard
       state.tremorTimer -= dt;
@@ -692,6 +714,37 @@
       ctx.fillRect(790, 344, 24, 38);
       ctx.fillStyle = Math.abs(state.drift) > 0.02 ? '#ef4444' : '#38bdf8';
       ctx.fillRect(794, 336, 16, 10);
+
+      // 3) Multiple Micrometer Control Nodes [1/2/3 or Tab]
+      const calCount = state.nodes.filter(n => n.calibrated).length;
+      state.nodes.forEach((n, idx) => {
+        const ny = n.x < 610 ? bridgeY : 382;
+        const isSel = idx === state.activeNode;
+        ctx.fillStyle = isSel ? '#44403c' : '#292524';
+        ctx.fillRect(n.x - 14, ny - 26, 28, 26);
+        ctx.strokeStyle = isSel ? '#f59e0b' : '#57534e';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(n.x - 14, ny - 26, 28, 26);
+        // LED status light
+        ctx.fillStyle = n.calibrated ? '#22c55e' : '#ef4444';
+        ctx.beginPath();
+        ctx.arc(n.x, ny - 18, 4, 0, Math.PI * 2);
+        ctx.fill();
+        // Progress bar inside node
+        ctx.fillStyle = '#1c1917';
+        ctx.fillRect(n.x - 10, ny - 10, 20, 4);
+        ctx.fillStyle = n.calibrated ? '#22c55e' : '#f59e0b';
+        ctx.fillRect(n.x - 10, ny - 10, 20 * n.value, 4);
+        // Label
+        ctx.fillStyle = isSel ? '#fde68a' : '#a8a29e';
+        ctx.font = 'bold 9px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${idx + 1}:${n.name}`, n.x, ny - 31);
+      });
+      ctx.fillStyle = calCount === state.nodes.length ? '#22c55e' : '#a8a29e';
+      ctx.font = 'bold 11px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText(`NODES: ${calCount}/${state.nodes.length} [1-3 / TAB]`, 450, 148);
 
       // Rolling Calibration Marbles (physics y + rolling stripe)
       for (const m of state.marbles) {
